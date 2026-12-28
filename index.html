@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice: Build &amp; Check Your Canvas Course with AI</title>
+<style>
+/* ===== The look: change colours and sizes here only. ===== */
+:root {
+  --bg: #ffffff;
+  --text: #16181d;
+  --muted: #4a4f59;
+  --accent: #0a5ad4;          /* focused or selected item only */
+  --accent-soft: #e8f0fc;     /* fill behind a selected item */
+  --choice-border: #6b717c;   /* outline of clickable things */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --size-body: 20px;
+  --size-question: 28px;
+  --size-small: 18px;
+  --line: 1.6;
+  --measure: 60ch;
+  --gap: 24px;
+  --target: 56px;             /* minimum height of a button */
+  --radius: 6px;
+  --focus-width: 4px;
+}
+/* High-contrast variant */
+.hc {
+  --bg: #ffffff; --text: #000000; --muted: #000000;
+  --accent: #0000b3; --accent-soft: #ffffff; --choice-border: #000000;
+  --focus-width: 5px;
+}
+/* Larger-text variant */
+.lg { --size-body: 26px; --size-question: 36px; --size-small: 22px; --target: 68px; }
+/* ===== End of the look block. ===== */
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font-family: var(--font); font-size: var(--size-body); line-height: var(--line); }
+main { max-width: calc(var(--measure) + 2 * var(--gap)); padding: var(--gap); margin: 0; }
+h1 { font-size: var(--size-question); line-height: 1.3; margin: 0 0 var(--gap); font-weight: 650; }
+h1:focus { outline: none; }
+p, ol, ul { margin: 0 0 var(--gap); max-width: var(--measure); }
+.small { font-size: var(--size-small); color: var(--muted); }
+.progress { font-size: var(--size-small); color: var(--muted); margin-bottom: 8px; }
+code, .mono { font-family: var(--mono); font-size: 0.95em; overflow-wrap: anywhere; }
+.choices { display: flex; flex-direction: column; gap: 16px; margin: 0 0 var(--gap); max-width: var(--measure); padding: 0; list-style: none; }
+button, .choice, input[type=text], select {
+  font: inherit; color: var(--text); background: var(--bg);
+  border: 2px solid var(--choice-border); border-radius: var(--radius);
+  min-height: var(--target); padding: 10px 18px; text-align: left;
+}
+button { cursor: pointer; }
+.choices button { width: 100%; }
+.row { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: var(--gap); }
+button[aria-pressed=true], button.selected { border-color: var(--accent); background: var(--accent-soft); }
+button:disabled { cursor: default; color: var(--muted); border-style: dashed; }
+:focus-visible { outline: var(--focus-width) solid var(--accent); outline-offset: 3px; }
+label { display: block; margin-bottom: 8px; }
+.check { display: flex; gap: 12px; align-items: center; min-height: var(--target); }
+.check input { width: 28px; height: 28px; margin: 0; }
+input[type=text], select { width: 100%; max-width: 20ch; }
+.field { margin-bottom: var(--gap); }
+.lines { font-family: var(--mono); font-size: 0.9em; margin: 0 0 var(--gap); padding: 0; list-style: none; max-width: var(--measure); }
+.lines li { margin: 0 0 6px; overflow-wrap: anywhere; }
+.status { min-height: 1.6em; margin-bottom: var(--gap); }
+table { border-collapse: collapse; margin-bottom: var(--gap); font-size: var(--size-small); }
+th, td { text-align: left; padding: 6px 16px 6px 0; vertical-align: top; }
+.saved { font-size: var(--size-small); color: var(--muted); margin-top: calc(var(--gap) * 2); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main id="app" aria-live="off"></main>
+<div id="announce" class="vh" aria-live="polite" role="status"></div>
+<div id="alert" class="vh" aria-live="assertive" role="alert"></div>
+<script>
+"use strict";
+const DATA = {"pool_version": "1.0", "pool_sha256": "b3cbd36df8a0324a112d9812706e019c427232b8ca6a5b4fc7ba6c81dee7f79a", "zones": ["AI chat", "Terminal", "Explorer", "GitHub secrets", "Source Control", "Canvas tab"], "steps": ["Export", "Ask", "Generate", "Preview", "Publish", "Verify"], "R1": [{"id": "R1-01", "variants": ["Attach the JSON file.", "attach it in your AI chat", "Drag the .json from Files to AI."], "accept": ["AI chat"], "hint": "“It reads your course export and writes your scripts.”", "weeks": [1, 6]}, {"id": "R1-02", "variants": ["Copy the prompt below into the chat.", "open it, copy everything, and paste it above the prompt"], "accept": ["AI chat"], "hint": "“It reads your course export and writes your scripts.”", "weeks": [1, 6]}, {"id": "R1-03", "variants": ["Paste the full error back to the AI.", "Tell the AI exactly what the dry run printed and what you expected"], "accept": ["AI chat"], "hint": "“For anything not listed, attach the script’s log from run_outputs/ and the script itself to your AI chat.”", "weeks": [1, 6]}, {"id": "R1-04", "variants": ["Start a new chat and ask for less at once, such as the first two modules.", "ask about the first three modules only, then the next three"], "accept": ["AI chat"], "hint": "“The answer was too long for your AI account”", "weeks": [1, 6]}, {"id": "R1-05", "variants": ["tell the AI: use only canvasapi, python-dotenv and the standard library.", "Use only canvasapi, python-dotenv, and Python’s standard library."], "accept": ["AI chat"], "hint": "“If the name is something the AI added, such as bs4”", "weeks": [1, 6]}, {"id": "R1-06", "variants": ["mkdir -p scripts pages run_outputs"], "accept": ["Terminal"], "hint": "“Type each line in the terminal and press Enter.”", "weeks": [1, 6]}, {"id": "R1-07", "variants": ["python canvas_template.py", "in the terminal, run python canvas_template.py"], "accept": ["Terminal"], "hint": "“Type each line in the terminal and press Enter.”", "weeks": [1, 6]}, {"id": "R1-08", "variants": ["python canvas_course_json_exporter.py"], "accept": ["Terminal"], "hint": "“In the terminal, type the command below.”", "weeks": [1, 6]}, {"id": "R1-09", "variants": ["python scripts/rename_page.py", "python scripts/rename_page.py --confirm"], "accept": ["Terminal"], "hint": "“From the top folder of your repository, type:”", "weeks": [1, 6]}, {"id": "R1-10", "variants": ["Type ls to see where you are."], "accept": ["Terminal"], "hint": "“Commands run from the top folder of your repository”", "weeks": [1, 6]}, {"id": "R1-11", "variants": ["Open the canvas_exports/ folder. Right-click the new .json file and choose Download."], "accept": ["Explorer"], "hint": "“Find the Explorer (your files)”", "weeks": [1, 6]}, {"id": "R1-12", "variants": ["Right-click canvas_template.py, choose Download."], "accept": ["Explorer"], "hint": "“Find the Explorer (your files)”", "weeks": [1, 6]}, {"id": "R1-13", "variants": ["Right-click the scripts folder, choose New File, name it rename_page.py, and paste.", "Drag “Python code” from the AI response into Files."], "accept": ["Explorer"], "hint": "“scripts the AI writes go in scripts/”", "weeks": [1, 6]}, {"id": "R1-14", "variants": ["Open run_outputs/rename_page_log.txt", "Open run_outputs/rename_page_log.txt to see the same output saved."], "accept": ["Explorer"], "hint": "“Check the course name first, then the page it found, then the change.”", "weeks": [1, 6]}, {"id": "R1-15", "variants": ["Select New repository secret three times and add the three secrets.", "add CANVAS_URL, CANVAS_TOKEN and COURSE_ID"], "accept": ["GitHub secrets"], "hint": "“select the Settings tab (the repository’s settings, not your profile’s)”", "weeks": [1, 6]}, {"id": "R1-16", "variants": ["Update CANVAS_TOKEN.", "Make a new token and update the CANVAS_TOKEN secret."], "accept": ["GitHub secrets"], "hint": "“Your token lives in Codespaces secrets”", "weeks": [1, 6]}, {"id": "R1-17", "variants": ["Check all three secrets under Settings, Secrets and variables, Codespaces."], "accept": ["GitHub secrets"], "hint": "“select the Settings tab (the repository’s settings, not your profile’s)”", "weeks": [1, 6]}, {"id": "R1-18", "variants": ["Type a short message, such as Add rename practice script, select Commit, then Sync Changes.", "use the Source Control panel to commit and push without typing commands"], "accept": ["Source Control"], "hint": "“Open Source Control on the left.”", "weeks": [1, 6]}, {"id": "R1-19", "variants": ["Open Account, then Settings, then + New Access Token under Approved Integrations.", "find the token under Approved Integrations, and delete it"], "accept": ["Canvas tab"], "hint": "“In Canvas, open Account, then Settings”", "weeks": [1, 6]}, {"id": "R1-20", "variants": ["Write down two things: the total number of issues and the most common issue.", "Check two or three findings against your sandbox in Canvas."], "accept": ["Canvas tab"], "hint": "“In your sandbox, open Canvas’s accessibility checker”", "weeks": [1, 6]}], "R2": [{"id": "R2-01", "kind": "order", "prompt": "Put the six steps in order.", "items": ["Export", "Ask", "Generate", "Preview", "Publish", "Verify"], "hint": "“Every change you make in this workshop follows the same six steps”", "weeks": [1, 6]}, {"id": "R2-02", "kind": "order", "prompt": "Put the six steps in order.", "items": ["save your course as a JSON file; this only reads, and nothing changes", "give the export to your AI assistant and ask what is missing or confusing", "the AI writes the content and a script that can post it to Canvas", "run the script as a dry run; it prints what it would do", "happy with the dry run, run it again with --confirm", "export again and check that only what you planned changed"], "hint": "“Every change you make in this workshop follows the same six steps”", "weeks": [1, 6]}, {"id": "R2-03", "kind": "order", "prompt": "Put these Week 1 actions in loop order.", "items": ["python canvas_course_json_exporter.py", "Copy the prompt below into the chat.", "Give me the whole script in one code block.", "python scripts/rename_page.py", "run it again with --confirm", "export again and check that only what you planned changed"], "hint": "“The same six steps work for a page, an assignment, or a whole module.”", "weeks": [1, 6]}, {"id": "R2-04", "kind": "order", "prompt": "Put the stations of the diagram in order.", "items": ["Files (Json)", "AI: Prompt (English)", "Response (Python code)", "Files", "Command Execution terminal (--confirm)", "Digital tunnel guarded by secrets", "Canvas"], "hint": null, "weeks": [1, 6]}, {"id": "R2-05", "kind": "next", "prompt": "Which step comes next?", "items": ["Export", "Ask", "Generate", "Preview", "Publish", "Verify"], "hint": "“A dashed arrow from Verify back to Export is labelled next change.”", "weeks": [1, 6]}, {"id": "R2-06", "kind": "order", "prompt": "Put Lab 1 in order.", "items": ["Copy the template", "Add three secrets", "Open a Codespace", "Test the connection"], "hint": "“You do this once.”", "weeks": [1, 6]}, {"id": "R2-07", "kind": "order", "prompt": "Read a dry run in order.", "items": ["Course: SANDBOX - Smith - MATH 010 (123456)", "Found page: \"Week 6 overview\"", "Would rename it to: \"Week 6 Overview\""], "hint": "“Check the course name first, then the page it found, then the change.”", "weeks": [1, 6]}, {"id": "R2-08", "kind": "order", "prompt": "Save your work in order.", "items": ["Commit", "Push"], "hint": "“If it isn’t pushed, it isn’t saved.”", "weeks": [1, 6]}, {"id": "R2-09", "kind": "order", "prompt": "If your token is ever exposed, put these in order.", "items": ["delete it in Canvas", "make a new token and update the CANVAS_TOKEN secret", "restart your Codespace"], "hint": null, "weeks": [1, 6]}], "R3": [{"id": "R3-01", "variants": ["Missing required environment variables"], "context": null, "accept": ["GitHub secrets"], "meaning": "The script can't find your secrets", "fix": "Check all three secrets under Settings, Secrets and variables, Codespaces. Added after opening the Codespace? Restart it.", "weeks": [1, 6]}, {"id": "R3-02", "variants": ["Invalid access token, or Unauthorized", "Invalid access token", "Unauthorized"], "context": null, "accept": ["Canvas tab", "GitHub secrets"], "meaning": "The token is wrong, expired, or has an extra space", "fix": "Make a new token in Canvas, update CANVAS_TOKEN, restart the Codespace.", "weeks": [1, 6]}, {"id": "R3-03", "variants": ["Not Found"], "context": null, "accept": ["Canvas tab", "GitHub secrets"], "meaning": "Wrong course ID or Canvas address", "fix": "Check the number after /courses/, and use your Canvas address with nothing after the domain.", "weeks": [1, 6]}, {"id": "R3-04", "variants": ["COURSE_ID must be a number"], "context": null, "accept": ["GitHub secrets"], "meaning": "The course ID has letters or spaces", "fix": "Use only the digits, such as 123456.", "weeks": [1, 6]}, {"id": "R3-05", "variants": ["Forbidden on one action"], "context": null, "accept": ["Canvas tab", "GitHub secrets"], "meaning": "You are not an instructor in that course", "fix": "Use your sandbox or a course you teach.", "weeks": [1, 6]}, {"id": "R3-06", "variants": ["No module named ..."], "context": "Just opened the Codespace?", "accept": ["Terminal"], "meaning": "A library is missing", "fix": "Just opened the Codespace? Wait until installing stops.", "weeks": [1, 6]}, {"id": "R3-07", "variants": ["No module named ...", "No module named bs4"], "context": "If the name is something the AI added, such as bs4", "accept": ["AI chat"], "meaning": "A library is missing", "fix": "tell the AI: use only canvasapi, python-dotenv and the standard library.", "weeks": [1, 6]}, {"id": "R3-08", "variants": ["can't open file 'scripts/...': No such file or directory", "can't open file 'scripts/rename_page.py': No such file or directory"], "context": null, "accept": ["Terminal", "Explorer"], "meaning": "You are in the wrong folder, or the file is somewhere else", "fix": "Type ls to see where you are. Commands run from the top folder of your repository; scripts the AI writes go in scripts/.", "weeks": [1, 6]}, {"id": "R3-09", "variants": ["NameError or SyntaxError", "NameError", "SyntaxError"], "context": null, "accept": ["Explorer", "AI chat"], "meaning": "Extra text from the AI's answer was pasted with the code", "fix": "Make sure the file holds only the code block. Still failing? Paste the full error back to the AI.", "weeks": [1, 6]}, {"id": "R3-10", "variants": ["The AI's answer stops partway"], "context": null, "accept": ["AI chat"], "meaning": "The answer was too long for your AI account", "fix": "Start a new chat and ask for less at once, such as the first two modules.", "weeks": [1, 6]}, {"id": "R3-11", "variants": ["The same page appears twice"], "context": null, "accept": ["Canvas tab", "AI chat"], "meaning": "A create script ran twice with --confirm", "fix": "Delete the extra page, and ask the AI to check for an existing title before creating.", "weeks": [1, 6]}], "R4": [{"id": "R4-01", "task": "Task: rename one page.", "lines": ["Course: SANDBOX - Smith - MATH 010 (123456)", "Current page title: Week 6 overview", "New title: Week 6 Overview", "Found page: \"Week 6 overview\"", "Would rename it to: \"Week 6 Overview\""], "cue": "DRY RUN: nothing changed in Canvas. Run again with --confirm to apply.", "answer": "go", "hint": "Check the course name first, then the page it found, then the change.", "weeks": [2, 6], "ticked": false}, {"id": "R4-02", "task": "Task: rename one page.", "lines": ["This week stays read-only", "Course: SANDBOX - Smith - MATH 010 (123456)", "Current page title: Week 6 overview", "New title: Week 6 Overview", "Found page: \"Week 6 overview\"", "Would rename it to: \"Week 6 Overview\""], "cue": "DRY RUN: nothing changed in Canvas. Run again with --confirm to apply.", "answer": "hold", "hint": "Run the script below as a dry run only. You run your first --confirm together in Week 2.", "weeks": [1, 1], "ticked": false}, {"id": "R4-03", "task": "Task: rename one page.", "lines": ["Course: SANDBOX - Smith - MATH 010 (123456)", "Current page title: Week 6 overview", "New title: Week 6 Overview", "Found page: \"Week 6 overview\"", "Would delete 14 pages"], "cue": "DRY RUN: nothing changed in Canvas. Run again with --confirm to apply.", "answer": "hold", "hint": "Do not run it with --confirm. Tell the AI exactly what the dry run printed and what you expected", "weeks": [1, 6], "ticked": false}, {"id": "R4-04", "task": "Task: rename one page.", "lines": ["You committed but did not push.", "Course: SANDBOX - Smith - MATH 010 (123456)", "Current page title: Week 6 overview", "New title: Week 6 Overview", "Found page: \"Week 6 overview\"", "Would rename it to: \"Week 6 Overview\""], "cue": "DRY RUN: nothing changed in Canvas. Run again with --confirm to apply.", "answer": "hold", "hint": "I committed and pushed the script before running it for real.", "weeks": [2, 6], "ticked": false}, {"id": "R4-05", "task": null, "lines": ["You added CANVAS_TOKEN while the Codespace was open, and the script says the secret is missing."], "cue": "Run the script again?", "answer": "hold", "hint": "A running Codespace only sees secrets that existed when it started. Stop and restart it, then run the script again.", "weeks": [1, 6], "ticked": false}, {"id": "R4-06", "task": null, "lines": ["A new Codespace; the terminal is still installing."], "cue": "@yourname ➜ /workspaces/your-repo (main) $", "answer": "go", "hint": "Wait until the terminal at the bottom stops installing before you type anything.", "weeks": [1, 6], "ticked": false}, {"id": "R4-07", "task": "Task: rename one page.", "lines": ["Course: STAT C1000 - Statistics (98765)", "Current page title: Week 6 overview", "New title: Week 6 Overview", "Found page: \"Week 6 overview\"", "Would rename it to: \"Week 6 Overview\""], "cue": "DRY RUN: nothing changed in Canvas. Run again with --confirm to apply.", "answer": "hold", "hint": "The course name printed at the top is my sandbox, or the course I mean to change.", "weeks": [1, 6], "ticked": false}, {"id": "R4-08", "task": null, "lines": ["python canvas_template.py", "(your sandbox’s name, its course ID, a list of modules)"], "cue": "Success! Your Canvas API connection is working.", "answer": "go", "hint": "Check that the name is your sandbox, not a live course.", "weeks": [1, 6], "ticked": false}, {"id": "R4-09", "task": "Task: export your course.", "lines": ["python canvas_course_json_exporter.py"], "cue": "course export complete", "answer": "go", "hint": "The exporter only reads. It can never change your course.", "weeks": [1, 6], "ticked": false}, {"id": "R4-10", "task": "Task: rename one page.", "lines": ["Course: SANDBOX - Smith - MATH 010 (123456)", "Current page title: Week 5 overview", "New title: Week 5 Overview", "Found page: \"Week 5 overview\"", "Would rename it to: \"Week 5 Overview\""], "cue": "DRY RUN: nothing changed in Canvas. Run again with --confirm to apply.", "answer": "go", "hint": "Check the course name first, then the page it found, then the change.", "weeks": [2, 6], "ticked": false}, {"id": "R4-11", "task": "Task: rename one page.", "lines": ["Course: SANDBOX - Smith - MATH 010 (123456)", "Current page title: Week 2 overview", "New title: Week 2 Overview", "Found page: \"Week 2 overview\"", "Would rename it to: \"Week 2 Overview\""], "cue": "DRY RUN: nothing changed in Canvas. Run again with --confirm to apply.", "answer": "go", "hint": "Check the course name first, then the page it found, then the change.", "weeks": [2, 6], "ticked": false}, {"id": "R4-12", "task": "Task: rename one page.", "lines": ["Course: SANDBOX - Smith - MATH 010 (123456)", "Current page title: Week 6 overview", "New title: Week 6 Overview", "Found page: \"Week 6 overview\"", "Would rename it to: \"Week 6 Overview\"", "DRY RUN: nothing changed in Canvas. Run again with --confirm to apply."], "cue": "Save your work: Commit, then Sync Changes?", "answer": "go", "hint": "If it isn’t pushed, it isn’t saved.", "weeks": [1, 6], "ticked": false}, {"id": "R4-13", "task": null, "lines": ["You stopped and restarted the Codespace after adding CANVAS_TOKEN."], "cue": "Run the script again?", "answer": "go", "hint": "A running Codespace only sees secrets that existed when it started. Stop and restart it, then run the script again.", "weeks": [1, 6], "ticked": false}, {"id": "R4-14", "task": null, "lines": ["My token lives only in Codespaces secrets. It is not in the code, an AI chat, or a screenshot.", "I read the dry run line by line, and the log in run_outputs/ for details.", "The course name printed at the top is my sandbox, or the course I mean to change.", "I know what this script changes, and whether it deletes anything.", "The count at the end of the dry run is the number I expected.", "No student names, grades or IDs went into an AI tool.", "New items are created unpublished."], "cue": "I committed and pushed the script before running it for real.", "answer": "go", "hint": "Run through this list before every --confirm.", "weeks": [2, 6], "ticked": true}], "R5": [{"id": "R5-01", "scenario": "create", "answer": "yes", "hint": "New items are created unpublished.", "weeks": [2, 6]}, {"id": "R5-02", "scenario": "create_dup", "answer": "no", "hint": "The same page appears twice: A create script ran twice with --confirm. Delete the extra page, and ask the AI to check for an existing title before creating.", "weeks": [2, 6]}, {"id": "R5-03", "scenario": "create_pub", "answer": "no", "hint": "New items are created unpublished. You check them in Canvas before students see them.", "weeks": [2, 6]}, {"id": "R5-04", "scenario": "rename_ok", "answer": "yes", "hint": "Would rename it to: \"Week 6 Overview\"", "weeks": [2, 6]}, {"id": "R5-05", "scenario": "rename_none", "answer": "no", "hint": "DRY RUN: nothing changed in Canvas. Run again with --confirm to apply.", "weeks": [2, 6]}, {"id": "R5-06", "scenario": "rename_extra", "answer": "no", "hint": "I know what this script changes", "weeks": [2, 6]}, {"id": "R5-07", "scenario": "export_only", "answer": "yes", "hint": "The exporter only reads. It can never change your course.", "weeks": [1, 6]}, {"id": "R5-08", "scenario": "module_dup", "answer": "no", "hint": "Delete the extra page, and ask the AI to check for an existing title before creating.", "weeks": [2, 6]}], "X": ["Week 1 Overview: Set Up and Check Your Course", "Week 1 Before the Session: Get Ready", "Week 1 How This Works: The Six-Step Loop", "Week 1 Lab 1: Set Up Your Workspace", "Week 1 Lab 2: Read Your Course and Its Accessibility Report", "Week 1 Practice: Your First Dry Run and Save Your Work", "Common Errors and Fixes", "Security Checklist"]};
+const KEY = "buildcheck_practice_pilot";
+const BUILD = "0.9-pilot-draft";
+const PLAN = { R1: 3, R2: 2, R3: 2, R4: 3, R5: 2 };
+const LIMIT = { R1: 30, R2: 45, R5: 30 };        // seconds, timed mode only; R3 and R4 are never timed
+const LINE_MS = { timed: 800, untimed: 1200 };   // R4 pace
+const ROUNDS = {
+  R1: { name: "Route", text: "Each question shows one action. Choose the place where you do it." },
+  R2: { name: "Sequence", text: "Put the steps in order. Select them one at a time, first step first. You can undo." },
+  R3: { name: "Diagnose", text: "Each question shows an error message. Choose where you fix it. This round has no time limit." },
+  R4: { name: "Hold", text: "Lines appear one at a time. Wait for the last line. Then choose Go or Hold." },
+  R5: { name: "Verify", text: "You re-ran a script and exported again. Did only the planned change happen?" }
+};
+
+/* ---------- storage ---------- */
+let S = null;
+function blank() {
+  return { week: 1, prefs: { hc: false, lg: false, timed: false },
+           records: [], session: 0, current: null, lastSaved: null };
+}
+function load() {
+  try { const raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : blank(); }
+  catch (e) { S = blank(); S._loadError = true; }
+}
+function save() {
+  try {
+    S.lastSaved = Date.now();
+    localStorage.setItem(KEY, JSON.stringify(S));
+    S._saveError = false;
+  } catch (e) { S._saveError = true; }
+}
+function savedLine() {
+  if (S._saveError) return '<p class="saved" role="alert">Your progress could not be saved on this computer. You can keep practising, but Resume will not work.</p>';
+  if (!S.lastSaved) return "";
+  const t = new Date(S.lastSaved).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return '<p class="saved">Last saved ' + t + '</p>';
+}
+function applyPrefs() {
+  document.documentElement.classList.toggle("hc", !!S.prefs.hc);
+  document.documentElement.classList.toggle("lg", !!S.prefs.lg);
+}
+
+/* ---------- helpers ---------- */
+const $ = (s) => document.querySelector(s);
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+function say(msg) { const el = $("#announce"); el.textContent = ""; setTimeout(() => { el.textContent = msg; }, 50); }
+function shout(msg) { const el = $("#alert"); el.textContent = ""; setTimeout(() => { el.textContent = msg; }, 50); }
+function show(html) {
+  stopClock();
+  $("#app").innerHTML = html;
+  const h = $("#app h1"); if (h) { h.setAttribute("tabindex", "-1"); h.focus(); }
+  window.scrollTo(0, 0);
+}
+function hintMode() { return S.week <= 2 ? "auto" : S.week <= 4 ? "button" : "none"; }
+function allowed(item) { return S.week >= item.weeks[0] && S.week <= item.weeks[1]; }
+
+/* ---------- visible-time clock ---------- */
+let clock = null;
+function startClock(onTick) {
+  clock = { acc: 0, since: document.hidden ? null : performance.now(), onTick, timer: null };
+  clock.timer = setInterval(() => { if (clock && clock.onTick) clock.onTick(elapsed()); }, 250);
+}
+function elapsed() {
+  if (!clock) return 0;
+  return clock.acc + (clock.since !== null ? performance.now() - clock.since : 0);
+}
+function resetClock() { if (clock) { clock.acc = 0; clock.since = document.hidden ? null : performance.now(); } }
+function stopClock() { if (clock) { clearInterval(clock.timer); clock = null; } }
+document.addEventListener("visibilitychange", () => {
+  if (!clock) return;
+  if (document.hidden) { clock.acc = elapsed(); clock.since = null; persistOnScreen(); }
+  else { clock.since = performance.now(); }
+});
+window.addEventListener("pagehide", persistOnScreen);
+function persistOnScreen() {
+  if (S && S.current && S.current.onScreen) { S.current.partialMs = Math.round(elapsed()); save(); }
+}
+
+/* ---------- session building ---------- */
+function buildSession() {
+  const q = [];
+  for (const r of ["R1", "R2", "R3", "R4", "R5"]) {
+    let pool = DATA[r].filter(allowed);
+    if (!pool.length) continue;
+    if (r === "R4") {
+      const go = shuffle(pool.filter(i => i.answer === "go")), hold = shuffle(pool.filter(i => i.answer === "hold"));
+      for (let k = 0; k < PLAN.R4; k++) {
+        const wantGo = Math.random() < 0.7;
+        const src = (wantGo && go.length) || !hold.length ? go : hold;
+        if (src.length) q.push(makeQ("R4", src.shift()));
+      }
+    } else {
+      shuffle(pool).slice(0, PLAN[r]).forEach(it => q.push(makeQ(r, it)));
+    }
+  }
+  return q;
+}
+function makeQ(r, it) {
+  const q = { round: r, id: it.id };
+  if (r === "R1" || r === "R3") q.v = Math.floor(Math.random() * it.variants.length);
+  if (r === "R1" || r === "R3") q.order = shuffle(DATA.zones);
+  if (r === "R2") {
+    if (it.kind === "next") { q.v = Math.floor(Math.random() * 6); q.order = shuffle(DATA.steps); }
+    else q.order = shuffle(it.items.map((_, i) => i));
+  }
+  if (r === "R5") q.title = pick(DATA.X);
+  return q;
+}
+function find(r, id) { return DATA[r].find(i => i.id === id); }
+
+/* ---------- logging ---------- */
+function logRec(q, answer, ms, status) {
+  S.records.push({
+    week: S.week, session: S.session, seq: S.records.length + 1,
+    item: q.id + (q.v !== undefined ? " v" + (q.v + 1) : ""), round: q.round,
+    answer: answer, response_ms: ms === null ? null : Math.round(ms),
+    hints_used: S.current.hints, attempt: S.current.attempt, status: status
+  });
+  save();
+}
+
+/* ---------- screens ---------- */
+function startScreen() {
+  const hasRecords = S.records.length > 0;
+  show(`
+    <h1>Practice: Build &amp; Check Your Canvas Course with AI</h1>
+    <p>Practice, not a test. Your results stay on this computer. Nothing is sent anywhere.</p>
+    <p class="small">Use a normal browser window, not a private one, so Resume works if you close the browser.</p>
+    <div class="field">
+      <label for="week">Workshop week</label>
+      <select id="week">${[1,2,3,4,5,6].map(w => `<option value="${w}" ${S.week === w ? "selected" : ""}>Week ${w}</option>`).join("")}</select>
+    </div>
+    <div class="field">
+      <div class="check"><input type="checkbox" id="timed" ${S.prefs.timed ? "checked" : ""}><label for="timed" style="margin:0">Timed mode (you can add time on any question)</label></div>
+      <div class="check"><input type="checkbox" id="hc" ${S.prefs.hc ? "checked" : ""}><label for="hc" style="margin:0">High contrast</label></div>
+      <div class="check"><input type="checkbox" id="lg" ${S.prefs.lg ? "checked" : ""}><label for="lg" style="margin:0">Larger text</label></div>
+    </div>
+    <div class="row"><button id="go">Start</button></div>
+    <div class="row">
+      ${hasRecords ? '<button id="mine">My results</button><button id="del">Clear my results</button>' : ""}
+      <button id="about">About</button>
+    </div>
+    ${savedLine()}`);
+  for (const k of ["hc", "lg", "timed"]) $("#" + k).addEventListener("change", e => { S.prefs[k] = e.target.checked; applyPrefs(); save(); });
+  $("#week").addEventListener("change", e => { S.week = +e.target.value; });
+  $("#go").addEventListener("click", () => {
+    S.week = +$("#week").value; S.session += 1;
+    S.current = { queue: buildSession(), index: 0, attempt: 1, hints: 0, onScreen: false, lastRound: null, firstTry: 0 };
+    save(); nextScreen();
+  });
+  if (hasRecords) { $("#mine").addEventListener("click", resultsScreen); $("#del").addEventListener("click", deleteScreen); }
+  $("#about").addEventListener("click", aboutScreen);
+}
+
+function resumeScreen() {
+  const c = S.current;
+  show(`
+    <h1>Resume where you stopped?</h1>
+    <p>Week ${S.week}. Question ${Math.min(c.index + 1, c.queue.length)} of ${c.queue.length}.</p>
+    <div class="row"><button id="res">Resume</button><button id="new">Start a new session</button></div>
+    ${savedLine()}`);
+  $("#res").addEventListener("click", () => {
+    if (c.onScreen) {   // the item was on screen when the page closed
+      const q = c.queue[c.index];
+      logRec(q, null, null, "interrupted");
+      c.attempt = 1; c.hints = 0; c.onScreen = false; delete c.partialMs; save();
+    }
+    nextScreen(true);
+  });
+  $("#new").addEventListener("click", () => { S.current = null; save(); startScreen(); });
+}
+
+function nextScreen(resumed) {
+  const c = S.current;
+  if (c.index >= c.queue.length) return endScreen();
+  const q = c.queue[c.index];
+  if (c.lastRound !== q.round && !resumed) return roundIntro(q.round);
+  c.lastRound = q.round;
+  questionScreen();
+}
+
+function roundIntro(r) {
+  const c = S.current;
+  show(`
+    <p class="progress">Round ${r.slice(1)}: ${ROUNDS[r].name}</p>
+    <h1>${ROUNDS[r].name}</h1>
+    <p>${ROUNDS[r].text}</p>
+    ${hintMode() === "none" ? "" : '<p class="small">' + (hintMode() === "auto" ? "A hint appears after a wrong first try. You can also ask for one." : "You can ask for a hint.") + "</p>"}
+    <div class="row"><button id="go">Start round</button></div>`);
+  $("#go").addEventListener("click", () => { c.lastRound = r; save(); questionScreen(); });
+}
+
+function header() {
+  const c = S.current;
+  return `<p class="progress">Question ${c.index + 1} of ${c.queue.length}</p>`;
+}
+function hintBlock(id) {
+  return hintMode() === "none" ? "" : `<div class="row"><button id="${id || "hintbtn"}">Show hint</button></div>`;
+}
+function timerBlock(r) {
+  return S.prefs.timed && LIMIT[r] ? `<div class="row"><p id="timeleft" class="small" style="margin:0;align-self:center">${LIMIT[r]} seconds left</p><button id="more">Add 30 seconds</button></div>` : "";
+}
+
+function questionScreen() {
+  const c = S.current, q = c.queue[c.index];
+  c.onScreen = true; save();
+  ({ R1: qZone, R2: qSeq, R3: qZone, R4: qHold, R5: qVerify })[q.round](q, find(q.round, q.id));
+}
+
+/* hint + timer wiring shared by R1, R2, R3, R5. hs keeps hint and time state across re-renders. */
+function wireCommon(q, item, hintTexts, onTimeout, hs) {
+  const c = S.current;
+  hs = hs || { shown: 0, extra: 0 };
+  const statusEl = $("#status");
+  function addHint(k) {
+    const p = document.createElement("p"); p.className = "hint";
+    p.textContent = "Hint: " + hintTexts[k];
+    const prev = document.querySelectorAll(".hint");
+    (prev.length ? prev[prev.length - 1] : statusEl).after(p);
+  }
+  for (let k = 0; k < hs.shown; k++) addHint(k);
+  function showHint() {
+    if (hs.shown >= hintTexts.length) return;
+    addHint(hs.shown); hs.shown++; c.hints++; save(); say("Hint: " + hintTexts[hs.shown - 1]);
+    if (hs.shown >= hintTexts.length && $("#hintbtn")) $("#hintbtn").disabled = true;
+  }
+  if ($("#hintbtn")) {
+    if (!hintTexts.length) $("#hintbtn").remove();
+    else { $("#hintbtn").addEventListener("click", showHint); if (hs.shown >= hintTexts.length) $("#hintbtn").disabled = true; }
+  }
+  const base = (LIMIT[q.round] || 0) * 1000;
+  let warned = false;
+  startClock((ms) => {
+    if (!S.prefs.timed || !base) return;
+    const limit = base + hs.extra;
+    const left = Math.max(0, Math.ceil((limit - ms) / 1000));
+    const el = $("#timeleft"); if (el) el.textContent = left + " seconds left";
+    if (left <= 20 && !warned) { warned = true; say(left + " seconds left. Choose Add 30 seconds if you need more time."); }
+    if (ms >= limit) { stopClock(); onTimeout(ms); }
+  });
+  if ($("#more")) $("#more").addEventListener("click", () => { hs.extra += 30000; warned = false; say("30 seconds added."); });
+  return { showHint, hintsLeft: () => hs.shown < hintTexts.length };
+}
+
+/* answer handling for single-choice items */
+function judge(q, item, answer, correct, w, fb) {
+  const c = S.current, ms = elapsed();
+  logRec(q, answer, ms, "answered");
+  if (correct) { if (c.attempt === 1) c.firstTry++; return feedback(q, true, fb); }
+  if (c.attempt === 1) {
+    c.attempt = 2; save();
+    $("#status").textContent = "Not yet. Try once more.";
+    say("Not yet. Try once more.");
+    if (hintMode() === "auto" && w.hintsLeft()) w.showHint();
+    resetClock();
+    const tried = document.querySelector('[data-z="' + CSS.escape(answer) + '"]'); if (tried) tried.textContent += " (tried)";
+    const nb = document.querySelector("[data-z]:not([disabled])"); if (nb) nb.focus();
+    return;
+  }
+  feedback(q, false, fb);
+}
+
+/* ----- R1 and R3 ----- */
+function qZone(q, item) {
+  const r3 = q.round === "R3";
+  const msg = item.variants[q.v];
+  show(`${header()}
+    <h1>${r3 ? "Where do you fix this?" : "Where do you do this?"}</h1>
+    <p class="${r3 || /^(python|mkdir)/.test(msg) ? "mono" : ""}">${esc(msg)}</p>
+    ${r3 && item.context ? `<p>${esc(item.context)}</p>` : ""}
+    <ul class="choices">${q.order.map(z => `<li><button data-z="${esc(z)}">${esc(z)}</button></li>`).join("")}</ul>
+    <p id="status" class="status" aria-live="polite"></p>
+    ${hintBlock()}
+    ${r3 ? "" : timerBlock(q.round)}`);
+  const hints = r3 ? [item.meaning, item.fix] : [item.hint];
+  const fb = r3
+    ? (item.accept.length > 1 ? `Either ${item.accept.join(" or ")} is right. The full fix: ${item.fix}` : `${item.accept[0]}. The fix: ${item.fix}`)
+    : `${item.accept[0]}. ${item.hint}`;
+  const w = wireCommon(q, item, hints, (ms) => timeout(q, ms, fb));
+  document.querySelectorAll("[data-z]").forEach(b => b.addEventListener("click", () => {
+    const z = b.dataset.z; b.disabled = true;
+    judge(q, item, z, item.accept.includes(z), w, fb);
+  }));
+}
+
+/* ----- R2 ----- */
+function qSeq(q, item) {
+  if (item.kind === "next") return qNext(q, item);
+  const chosen = [];
+  function render() {
+    show(`${header()}
+      <h1>${esc(item.prompt)}</h1>
+      <p class="small">Select the first step, then the next, until all are placed.</p>
+      <ul class="choices">${q.order.map(i => {
+        const pos = chosen.indexOf(i);
+        return `<li><button data-i="${i}" ${pos >= 0 ? 'disabled class="selected"' : ""}>${esc(item.items[i])}${pos >= 0 ? " (placed " + (pos + 1) + ")" : ""}</button></li>`;
+      }).join("")}</ul>
+      <p>Your order:</p>
+      <ol id="ord">${chosen.map(i => `<li>${esc(item.items[i])}</li>`).join("") || '<li class="small">nothing placed yet</li>'}</ol>
+      <div class="row"><button id="undo" ${chosen.length ? "" : "disabled"}>Undo last</button><button id="check" ${chosen.length === item.items.length ? "" : "disabled"}>Check my order</button></div>
+      <p id="status" class="status" aria-live="polite"></p>
+      ${hintBlock()}
+      ${timerBlock("R2")}`);
+  }
+  const fb = "The order: " + item.items.join(", then ") + ".";
+  let w, keep = 0;
+  const hs = { shown: 0, extra: 0 };
+  function wire() {
+    const acc = clock ? elapsed() : keep;
+    w = wireCommon(q, item, item.hint ? [item.hint] : [], (ms) => timeout(q, ms, fb), hs);
+    clock.acc = acc; clock.since = document.hidden ? null : performance.now();
+    document.querySelectorAll("[data-i]").forEach(b => b.addEventListener("click", () => {
+      chosen.push(+b.dataset.i); keep = elapsed(); render(); wire(); say("Placed " + chosen.length + ": " + item.items[+b.dataset.i]);
+      const nb = [...document.querySelectorAll("[data-i]")].find(x => !x.disabled) || $("#check"); nb.focus();
+    }));
+    $("#undo").addEventListener("click", () => { chosen.pop(); keep = elapsed(); render(); wire(); say("Removed the last step."); $("#undo").disabled ? $("[data-i]:not([disabled])").focus() : $("#undo").focus(); });
+    $("#check").addEventListener("click", () => {
+      const ok = chosen.every((v, k) => v === k);
+      const ans = chosen.map(i => i + 1).join("-");
+      const c = S.current;
+      if (!ok && c.attempt === 1) {
+        logRec(q, ans, elapsed(), "answered");
+        c.attempt = 2; save(); chosen.length = 0; keep = 0; render(); wire();
+        $("#status").textContent = "Not yet. The order is cleared; try once more.";
+        say("Not yet. The order is cleared; try once more.");
+        if (hintMode() === "auto" && w.hintsLeft()) w.showHint();
+        $("[data-i]").focus();
+        return;
+      }
+      logRec(q, ans, elapsed(), "answered");
+      if (ok && c.attempt === 1) c.firstTry++;
+      feedback(q, ok, fb);
+    });
+  }
+  render(); wire();
+}
+function qNext(q, item) {
+  const cur = item.items[q.v], nxt = item.items[(q.v + 1) % 6];
+  show(`${header()}
+    <h1>${esc(item.prompt)}</h1>
+    <p>After <strong>${esc(cur)}</strong></p>
+    <ul class="choices">${q.order.map(z => `<li><button data-z="${esc(z)}">${esc(z)}</button></li>`).join("")}</ul>
+    <p id="status" class="status" aria-live="polite"></p>
+    ${hintBlock()}
+    ${timerBlock("R2")}`);
+  const fb = `After ${cur} comes ${nxt}. The six steps: ${item.items.join(", ")}.`;
+  const w = wireCommon(q, item, [item.hint], (ms) => timeout(q, ms, fb));
+  document.querySelectorAll("[data-z]").forEach(b => b.addEventListener("click", () => {
+    b.disabled = true; judge(q, item, b.dataset.z, b.dataset.z === nxt, w, fb);
+  }));
+}
+
+/* ----- R4 ----- */
+function qHold(q, item) {
+  const c = S.current;
+  const all = item.lines.concat([item.cue]);
+  const pre = item.ticked ? "Ticked: " : "";
+  show(`${header()}
+    <h1>Go or Hold?</h1>
+    ${item.task ? `<p>${esc(item.task)}</p>` : ""}
+    <ul class="lines" id="lines" role="log" aria-live="polite"></ul>
+    <div class="row"><button id="go">Go</button><button id="hold">Hold</button></div>
+    <p id="status" class="status" aria-live="polite"></p>`);
+  let shownN = 0, cueAt = null, early = false;
+  const pace = S.prefs.timed ? LINE_MS.timed : LINE_MS.untimed;
+  startClock((ms) => {
+    const want = Math.min(all.length, Math.floor(ms / pace) + 1);
+    while (shownN < want) {
+      const li = document.createElement("li"); li.textContent = pre + all[shownN];
+      $("#lines").appendChild(li); shownN++;
+      if (shownN === all.length) cueAt = ms;
+    }
+  });
+  const fb = (item.answer === "go" ? "Go. " : "Hold. ") + item.hint;
+  function press(ans) {
+    const ms = elapsed();
+    if (cueAt === null) {           // acted before the cue
+      logRec(q, ans, ms, "before_cue");
+      if (!early) { early = true; c.attempt = 2; save(); }
+      $("#status").textContent = "That was before the last line. Wait for it, then choose.";
+      say("That was before the last line. Wait for it, then choose.");
+      return;
+    }
+    logRec(q, ans, ms - cueAt, "answered");
+    const ok = ans === item.answer;
+    if (ok && !early) c.firstTry++;
+    feedback(q, ok, fb);
+  }
+  $("#go").addEventListener("click", () => press("go"));
+  $("#hold").addEventListener("click", () => press("hold"));
+}
+
+/* ----- R5 ----- */
+function r5Lists(item, q) {
+  const X = DATA.X, U = "unpublished", P = "published";
+  const t = q.title;
+  const L = (a, s) => a.map(x => [x, s || U]);
+  switch (item.scenario) {
+    case "create": return { plan: `Create the page ${t}, unpublished.`, before: L(X.filter(x => x !== t)), after: L(X) };
+    case "create_dup": { const a = X.slice(); const i = a.indexOf(t); a.splice(Math.random() < 0.5 ? i + 1 : a.length, 0, t);
+      return { plan: `Create the page ${t}, unpublished.`, before: L(X.filter(x => x !== t)), after: L(a) }; }
+    case "create_pub": return { plan: `Create the page ${t}, unpublished.`, before: L(X.filter(x => x !== t)), after: X.map(x => [x, x === t ? P : U]) };
+    case "rename_ok": return { plan: "Rename \u201cWeek 6 overview\u201d to \u201cWeek 6 Overview\u201d.", before: L(["Week 5 overview", "Week 6 overview"]), after: L(["Week 5 overview", "Week 6 Overview"]) };
+    case "rename_none": return { plan: "Rename \u201cWeek 6 overview\u201d to \u201cWeek 6 Overview\u201d.", before: L(["Week 5 overview", "Week 6 overview"]), after: L(["Week 5 overview", "Week 6 overview"]) };
+    case "rename_extra": return { plan: "Rename \u201cWeek 6 overview\u201d to \u201cWeek 6 Overview\u201d.", before: L(["Week 5 overview", "Week 6 overview"]), after: L(["Week 5 Overview", "Week 6 Overview"]) };
+    case "export_only": return { plan: "None: you ran only the exporter.", before: L(X), after: L(X) };
+    case "module_dup": {
+      const mod = X.slice(0, 6).concat(["Reference", "Common Errors and Fixes", "Security Checklist"]);
+      const b = mod.filter(x => x !== "Common Errors and Fixes"), a = mod.slice(); a.splice(8, 0, "Common Errors and Fixes");
+      return { plan: "Create the page Common Errors and Fixes, unpublished.", label: "Module: Week 1: Set Up and Check Your Course", before: L(b), after: L(a), module: true };
+    }
+  }
+}
+function table(rows, caption, module) {
+  return `<table><caption class="vh">${esc(caption)}</caption><thead><tr><th scope="col">${module ? "Module item" : "Page title"}</th><th scope="col">State</th></tr></thead>
+    <tbody>${rows.map(([t, s]) => `<tr><td>${esc(t)}</td><td>${t === "Reference" && module ? "text header" : esc(s)}</td></tr>`).join("")}</tbody></table>`;
+}
+function qVerify(q, item) {
+  const L = r5Lists(item, q);
+  show(`${header()}
+    <h1>Did only the planned change happen?</h1>
+    <p>Planned change: ${esc(L.plan)}</p>
+    <p>${L.label ? esc(L.label) + ", " : ""}before:</p>
+    ${table(L.before, "Before", L.module)}
+    <p>After the re-run, the new export shows:</p>
+    ${table(L.after, "After", L.module)}
+    <div class="row"><button data-z="yes">Yes, only that</button><button data-z="no">No</button></div>
+    <p id="status" class="status" aria-live="polite"></p>
+    ${hintBlock()}
+    ${timerBlock("R5")}`);
+  const fb = (item.answer === "yes" ? "Yes. " : "No. ") + item.hint;
+  const w = wireCommon(q, item, ["export again and check that only what you planned changed"], (ms) => timeout(q, ms, fb));
+  document.querySelectorAll("[data-z]").forEach(b => b.addEventListener("click", () => {
+    b.disabled = true; judge(q, item, b.dataset.z, b.dataset.z === item.answer, w, fb);
+  }));
+}
+
+/* ----- timeout, feedback, end ----- */
+function timeout(q, ms, fb) {
+  logRec(q, null, ms, "timeout");
+  shout("Time is up.");
+  feedback(q, null, fb);
+}
+function feedback(q, ok, text) {
+  const c = S.current;
+  stopClock();
+  c.onScreen = false; c.index += 1; c.attempt = 1; c.hints = 0; delete c.partialMs; save();
+  const head = ok === true ? "Correct." : ok === false ? "Not this time." : "Time is up.";
+  show(`${header().replace(/Question \d+/, "Question " + c.index)}
+    <h1>${head}</h1>
+    <p>${esc(text)}</p>
+    <div class="row"><button id="next">${c.index >= c.queue.length ? "Finish" : "Next question"}</button></div>
+    ${savedLine()}`);
+  say(head + " " + text);
+  $("#next").addEventListener("click", () => nextScreen());
+}
+function endScreen() {
+  const c = S.current, n = c.queue.length, first = c.firstTry;
+  S.current = null; save();
+  show(`
+    <h1>You finished this session.</h1>
+    <p>You answered ${first} of ${n} on the first try.</p>
+    <div class="row"><button id="again">Practise again</button><button id="mine">My results</button></div>
+    <div class="row"><button id="del">Clear my results</button><button id="about">About</button></div>
+    ${savedLine()}`);
+  $("#again").addEventListener("click", startScreen);
+  $("#mine").addEventListener("click", resultsScreen);
+  $("#del").addEventListener("click", deleteScreen);
+  $("#about").addEventListener("click", aboutScreen);
+}
+function deleteScreen() {
+  show(`<h1>Clear all results on this computer?</h1>
+    <p>This removes ${S.records.length} saved answers from this browser. It cannot be undone.</p>
+    <div class="row"><button id="no">Keep my results</button><button id="yes">Clear them</button></div>`);
+  $("#no").addEventListener("click", startScreen);
+  $("#yes").addEventListener("click", () => {
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    const prefs = S.prefs; S = blank(); S.prefs = prefs; save();
+    show(`<h1>Your results are cleared from this computer.</h1><div class="row"><button id="home">Back to start</button></div>`);
+    $("#home").addEventListener("click", startScreen);
+  });
+}
+const COLS = [["week", "Week"], ["item", "Item"], ["answer", "Your answer"], ["response_ms", "Seconds"], ["hints_used", "Hints"], ["attempt", "Try"], ["status", "Note"]];
+function cell(r, f) {
+  if (f === "response_ms") return r[f] === null ? "" : (r[f] / 1000).toFixed(1);
+  if (f === "status") return r[f] === "answered" ? "" : r[f] === "before_cue" ? "before the last line" : r[f];
+  return r[f] === null ? "" : esc(r[f]);
+}
+function resultsScreen() {
+  const rows = S.records.slice().reverse();
+  show(`<h1>My results</h1>
+    <p>${rows.length} answers, newest first. They are stored in this browser only.</p>
+    <div class="row"><button id="back">Back to start</button></div>
+    <table><caption class="vh">Your saved answers</caption><thead><tr>${COLS.map(([, h]) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${COLS.map(([f]) => `<td>${cell(r, f)}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+  $("#back").addEventListener("click", startScreen);
+}
+function aboutScreen() {
+  show(`<h1>About this practice</h1>
+    <p>A short practice for the routine taught in the six-week faculty workshop Build &amp; Check Your Canvas Course with AI. It is practice for you, not an evaluation.</p>
+    <p>Everything stays in this browser. The page makes no network calls, keeps no names, and shows no scores to anyone else.</p>
+    <p>Accessibility: the page is designed toward WCAG 2.2 Level AA. It works by keyboard alone, has a high-contrast and a larger-text setting, and an optional timed mode with extra time on request. If something does not work for you, tell the facilitator.</p>
+    <p>Pilot build ${esc(BUILD)}. Item pool ${esc(DATA.pool_version)}.</p>
+    <p>Questions quote the Week 1 workshop pages, which are adapted from <em>Course Vibing</em> by Jonnathan Resendiz, Grand Rapids Community College (NITIC Winter Working Connections 2026). This material is based upon work supported by the U.S. National Science Foundation under Grant No. 2500623. Shared under a Creative Commons Attribution 4.0 International License (CC BY 4.0).</p>
+    <div class="row"><button id="back">Back to start</button></div>`);
+  $("#back").addEventListener("click", startScreen);
+}
+
+/* ---------- boot ---------- */
+load(); applyPrefs();
+if (S.current && S.current.queue && S.current.index < S.current.queue.length) resumeScreen();
+else startScreen();
+</script>
+</body>
+</html>
